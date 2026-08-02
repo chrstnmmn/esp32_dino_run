@@ -137,37 +137,25 @@ static void spawn_pattern(spawn_pattern_t pattern)
     }
 
     case PATTERN_BIRD_LOW:
-    {
-        int x = 128 + 10 + (rand() % 5);
-        if (is_too_close(x))
-            return;
-        idx = find_free_bird();
-        if (idx != -1)
-        {
-            bird_init(&birds[idx]);
-            birds[idx].x = x;
-            birds[idx].speed = bird_speed;
-            // Low bird: bottom 44..47 → crouch required (top=48 avoids)
-            int bottom = 44 + (rand() % 4); // 44,45,46,47
-            birds[idx].y = bottom - birds[idx].h;
-        }
-        break;
-    }
-
     case PATTERN_BIRD_HIGH:
     {
         int x = 128 + 10 + (rand() % 5);
         if (is_too_close(x))
             return;
+
         idx = find_free_bird();
         if (idx != -1)
         {
             bird_init(&birds[idx]);
             birds[idx].x = x;
             birds[idx].speed = bird_speed;
-            // High bird: bottom 49..51 → jump required (crouch top=48 still overlaps)
-            int bottom = 49 + (rand() % 3); // 49,50,51
-            birds[idx].y = bottom - birds[idx].h;
+
+            // --- DYNAMIC HEIGHT VARIATION ---
+            // Player's head peaks at Y=6. Player's feet rest at Y=54.
+            // We spawn the bird's bottom anywhere from 20 (high sky) to 50 (near ground).
+            // This creates a 31-pixel range of pure unpredictability!
+            int random_bottom = 20 + (rand() % 31);
+            birds[idx].y = random_bottom - birds[idx].h;
         }
         break;
     }
