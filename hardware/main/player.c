@@ -1,47 +1,45 @@
 #include "player.h"
 
-#define GROUND_Y   54  
+#define GROUND_Y   54
 #define GRAVITY    1
-#define JUMP_POWER -8  
+#define JUMP_POWER -8
 
 void player_init(Player *p) {
     p->w = 12;
     p->h_normal = 12;
     p->h_crouch = 6;
     p->h = p->h_normal;
-    
-    p->x = 20;           // Lock player to the left side of the screen
-    p->y = GROUND_Y;     // Rest on the ground
-    
+    p->x = 20;
+    p->y = GROUND_Y;
     p->velocity_y = 0;
     p->is_jumping = false;
+    p->jump_was_pressed = false;
 }
 
 void player_update(Player *p, bool jump_pressed, bool crouch_pressed) {
-    // 1. Posture & Fast Fall Logic
+    bool jump_triggered = jump_pressed && !p->jump_was_pressed;
+    p->jump_was_pressed = jump_pressed;
+
     if (crouch_pressed) {
-        p->h = p->h_crouch; 
+        p->h = p->h_crouch;
         if (p->is_jumping) {
-            p->velocity_y += 3; // Slam down quickly if crouch is pressed mid-air
+            p->velocity_y += 3;
         }
     } else {
         p->h = p->h_normal;
     }
 
-    // 2. Jump Logic
-    if (jump_pressed && !p->is_jumping && !crouch_pressed) {
+    if (jump_triggered && !p->is_jumping && !crouch_pressed) {
         p->velocity_y = JUMP_POWER;
         p->is_jumping = true;
     }
 
-    // 3. Apply Gravity
     p->velocity_y += GRAVITY;
     p->y += p->velocity_y;
 
-    // 4. Ground Collision
     if (p->y >= GROUND_Y) {
-        p->y = GROUND_Y;    
-        p->velocity_y = 0;       
-        p->is_jumping = false;   
+        p->y = GROUND_Y;
+        p->velocity_y = 0;
+        p->is_jumping = false;
     }
 }

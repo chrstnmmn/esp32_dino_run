@@ -3,9 +3,9 @@
 
 #define PIN_CS    32
 #define PIN_DC    33
-#define PIN_RESET 25 
-#define PIN_MOSI  26 
-#define PIN_CLK   27 
+#define PIN_RESET 25
+#define PIN_MOSI  26
+#define PIN_CLK   27
 
 void display_init(u8g2_t *u8g2) {
     u8g2_esp32_hal_t u8g2_esp32_hal = U8G2_ESP32_HAL_DEFAULT;
@@ -16,47 +16,75 @@ void display_init(u8g2_t *u8g2) {
     u8g2_esp32_hal.bus.spi.clk = PIN_CLK;
     u8g2_esp32_hal_init(u8g2_esp32_hal);
 
-    // Locked in V4.2 hardware fix constructor
     u8g2_Setup_ssd1306_128x64_noname_f(u8g2, U8G2_R0, u8g2_esp32_spi_byte_cb, u8g2_esp32_gpio_and_delay_cb);
     u8g2_InitDisplay(u8g2);
-    
-    // Hardware Overclocking
+
     u8x8_t *u8x8 = u8g2_GetU8x8(u8g2);
     u8x8_cad_StartTransfer(u8x8);
-    u8x8_cad_SendCmd(u8x8, 0xD5); 
-    u8x8_cad_SendArg(u8x8, 0xF0); 
+    u8x8_cad_SendCmd(u8x8, 0xD5);
+    u8x8_cad_SendArg(u8x8, 0xF0);
     u8x8_cad_EndTransfer(u8x8);
-    u8g2_SetPowerSave(u8g2, 0); 
+
+    u8g2_SetPowerSave(u8g2, 0);
 }
 
-void display_render_frame(u8g2_t *u8g2, int player_x, int player_y, int player_w, int player_h, int spike_x, int spike_y, int spike_w, int spike_h) {
+void display_render_frame(u8g2_t *u8g2,
+    int player_x, int player_y, int player_w, int player_h,
+    const Spike* spikes, int spike_count,
+    const Bird* birds, int bird_count)
+{
     u8g2_ClearBuffer(u8g2);
-    
-    // 1. Draw Ground
+
+    // Ground
     u8g2_DrawHLine(u8g2, 0, 54, 128);
-    
-    // 2. Draw Player with Clipping Shield
+
+    // Player (clipped)
     int p_draw_x = player_x;
     int p_draw_w = player_w;
     if (p_draw_x < 0) {
-        p_draw_w += p_draw_x; 
-        p_draw_x = 0;       
+        p_draw_w += p_draw_x;
+        p_draw_x = 0;
     }
     if (p_draw_x + p_draw_w > 128) {
-        p_draw_w = 128 - p_draw_x; 
+        p_draw_w = 128 - p_draw_x;
     }
     if (p_draw_w > 0 && p_draw_x < 128) {
         u8g2_DrawBox(u8g2, p_draw_x, player_y, p_draw_w, player_h);
     }
 
-    // 3. Draw Spike (Triangle) with Screen Boundary Shield
-    // We only render when the spike is completely or partially on the 0-127 screen
-    if (spike_x <= 128 && spike_x + spike_w >= 0) {
-        u8g2_DrawTriangle(u8g2, 
-            spike_x, spike_y + spike_h,                    // Bottom-left
-            spike_x + (spike_w / 2), spike_y,              // Top-center (Peak)
-            spike_x + spike_w, spike_y + spike_h           // Bottom-right
-        );
+    // Draw all active spikes
+    for (int i = 0; i < spike_count; i++) {
+        const Spike* s = &spikes[i];
+        if (!s->active) continue;
+        if (s->x <= 128 && s->x + s->w >= 0) {
+            u8g2_DrawTriangle(u8g2,
+                s->x, s->y + s->h,
+                s->x + (s->w / 2), s->y,
+                s->x + s->w, s->y + s->h
+            );
+        }
+    }
+
+    // Draw all active birds
+    for (int i = 0; i < bird_count; i++) {
+        const Bird* b = &birds[i];
+        if (!b->active) continue;
+        if (b->x <= 128 && b->x + b->w >= 0) {
+            // Body
+            u8g2_DrawBox(u8g2, b->x + 4, b->y + 2, 4, 2);
+            // Upper wing
+            u8g2_DrawTriangle(u8g2,
+                b->x,      b->y + 2,
+                b->x + 4,  b->y,
+                b->x + 8,  b->y + 2
+            );
+            // Lower wing
+            u8g2_DrawTriangle(u8g2,
+                b->x,      b->y + 4,
+                b->x + 4,  b->y + 6,
+                b->x + 8,  b->y + 4
+            );
+        }
     }
 
     u8g2_SendBuffer(u8g2);

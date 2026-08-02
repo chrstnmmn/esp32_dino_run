@@ -5,13 +5,14 @@
 
 typedef struct {
     int x;
-    int y;            // Tracks the BOTTOM of the player (resting on the ground)
+    int y;
     int w;
-    int h;            // Current height
-    int h_normal;     // Standing height
-    int h_crouch;     // Ducking height
+    int h;
+    int h_normal;
+    int h_crouch;
     int velocity_y;
     bool is_jumping;
+    bool jump_was_pressed;
 } Player;
 
 void player_init(Player *p);

@@ -4,12 +4,15 @@
 #include <stdbool.h>
 #include "player.h"
 
-typedef struct {
-    int x;
-    int y;
-    int w;
-    int h;
-    int speed;
+typedef struct
+{
+  int x;
+  int y;
+  int w;
+  int h;
+  int speed;
+  bool active;
+  bool scored; // whether this obstacle has been counted for score
 } Spike;
 
 void spike_init(Spike *s);

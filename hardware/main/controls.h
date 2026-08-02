@@ -3,7 +3,7 @@
 
 #include <stdbool.h>
 
-#define BTN_JUMP_PIN   16
+#define BTN_JUMP_PIN 16
 #define BTN_CROUCH_PIN 17
 
 void controls_init(void);
