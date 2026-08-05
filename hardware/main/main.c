@@ -7,8 +7,16 @@
 #include "display.h"
 #include "player.h"
 #include "spawner.h"
+#include "title_screen.h"
 #include "game_over.h"
 #include "buzzer.h"
+
+typedef enum
+{
+    STATE_TITLE,
+    STATE_PLAYING,
+    STATE_GAME_OVER
+} game_state_t;
 
 void app_main(void)
 {
@@ -25,7 +33,7 @@ void app_main(void)
 
     spawner_init();
 
-    bool game_over = false;
+    game_state_t state = STATE_TITLE;
     int score = 0;
     int last_difficulty = -1;
     int highscore = 0;
@@ -36,13 +44,15 @@ void app_main(void)
         bool jump = controls_is_jump_pressed();
         bool crouch = controls_is_crouch_pressed();
 
-        if (game_over)
+        // --- State: Title Screen ---
+        if (state == STATE_TITLE)
         {
-            game_over_draw(&u8g2);
+            title_screen_draw(&u8g2);
             if (jump || crouch)
             {
-                game_over = false;
+                state = STATE_PLAYING;
                 score = 0;
+                last_difficulty = -1;
                 new_highscore_played = false;
                 spawner_init();
                 player_init(&p1);
@@ -52,6 +62,34 @@ void app_main(void)
             continue;
         }
 
+        // --- State: Game Over ---
+        if (state == STATE_GAME_OVER)
+        {
+            game_over_draw(&u8g2);
+
+            if (jump)
+            {
+                // Restart immediately
+                state = STATE_PLAYING;
+                score = 0;
+                last_difficulty = -1;
+                new_highscore_played = false;
+                spawner_init();
+                player_init(&p1);
+                vTaskDelay(pdMS_TO_TICKS(300));
+            }
+            else if (crouch)
+            {
+                // Return to Title Screen
+                state = STATE_TITLE;
+                vTaskDelay(pdMS_TO_TICKS(300));
+            }
+
+            vTaskDelay(pdMS_TO_TICKS(20));
+            continue;
+        }
+
+        // --- State: Playing ---
         player_update(&p1, jump, crouch);
         if (p1.just_jumped)
         {
@@ -65,7 +103,6 @@ void app_main(void)
         {
             if (spikes[i].active && !spikes[i].scored)
             {
-                // Check if obstacle has passed the player (left of player's left edge)
                 if (spikes[i].x + spikes[i].w < p1.x)
                 {
                     spikes[i].scored = true;
@@ -88,7 +125,7 @@ void app_main(void)
         }
 
         // --- Difficulty scaling ---
-        int difficulty = score / 5; // increase every 5 points
+        int difficulty = score / 5;
         if (difficulty != last_difficulty)
         {
             spawner_set_difficulty(difficulty);
@@ -102,7 +139,7 @@ void app_main(void)
             highscore = score;
             if (!new_highscore_played)
             {
-                buzzer_play_highscore(); // <-- NEW: fires once, the frame the record is broken
+                buzzer_play_highscore();
                 new_highscore_played = true;
             }
         }
@@ -115,10 +152,6 @@ void app_main(void)
             {
                 hit = true;
                 printf("\n>>> FATAL HIT! Player hit Spike [%d] <<<\n", i);
-                printf("Player Bounds: Left:%d, Right:%d, Top:%d, Bottom:%d\n",
-                       p1.x, p1.x + p1.w, p1.y - p1.h, p1.y);
-                printf("Spike Bounds:  Left:%d, Right:%d, Top:%d, Bottom:%d\n",
-                       spikes[i].x, spikes[i].x + spikes[i].w, spikes[i].y, spikes[i].y + spikes[i].h);
                 break;
             }
         }
@@ -130,17 +163,13 @@ void app_main(void)
                 {
                     hit = true;
                     printf("\n>>> FATAL HIT! Player hit Bird [%d] <<<\n", i);
-                    printf("Player Bounds: Left:%d, Right:%d, Top:%d, Bottom:%d\n",
-                           p1.x, p1.x + p1.w, p1.y - p1.h, p1.y);
-                    printf("Bird Bounds:   Left:%d, Right:%d, Top:%d, Bottom:%d\n",
-                           birds[i].x, birds[i].x + birds[i].w, birds[i].y, birds[i].y + birds[i].h);
                     break;
                 }
             }
         }
         if (hit)
         {
-            game_over = true;
+            state = STATE_GAME_OVER;
             buzzer_play_death();
             printf("Game Over! Final Score: %d\n", score);
         }

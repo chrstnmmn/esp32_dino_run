@@ -6,6 +6,7 @@ idf_component_register(SRCS
     spike.c
     bird.c
     spawner.c
+    title_screen.c
     game_over.c
     buzzer.c
     INCLUDE_DIRS "."

@@ -10,8 +10,15 @@
 #include "display.h"
 #include "player.h"
 #include "spawner.h"
+#include "title_screen.h"
 #include "game_over.h"
 #include "buzzer.h"
+
+typedef enum {
+    STATE_TITLE,
+    STATE_PLAYING,
+    STATE_GAME_OVER
+} game_state_t;
 
 void app_main(void)
 {
@@ -28,7 +35,7 @@ void app_main(void)
 
     spawner_init();
 
-    bool game_over = false;
+    game_state_t state = STATE_TITLE;
     int score = 0;
     int last_difficulty = -1;
     int highscore = 0;
@@ -39,13 +46,15 @@ void app_main(void)
         bool jump = controls_is_jump_pressed();
         bool crouch = controls_is_crouch_pressed();
 
-        if (game_over)
+        // --- State: Title Screen ---
+        if (state == STATE_TITLE)
         {
-            game_over_draw(&u8g2);
+            title_screen_draw(&u8g2);
             if (jump || crouch)
             {
-                game_over = false;
+                state = STATE_PLAYING;
                 score = 0;
+                last_difficulty = -1;
                 new_highscore_played = false;
                 spawner_init();
                 player_init(&p1);
@@ -55,6 +64,34 @@ void app_main(void)
             continue;
         }
 
+        // --- State: Game Over ---
+        if (state == STATE_GAME_OVER)
+        {
+            game_over_draw(&u8g2);
+
+            if (jump)
+            {
+                // Restart immediately
+                state = STATE_PLAYING;
+                score = 0;
+                last_difficulty = -1;
+                new_highscore_played = false;
+                spawner_init();
+                player_init(&p1);
+                vTaskDelay(pdMS_TO_TICKS(300));
+            }
+            else if (crouch)
+            {
+                // Return to Title Screen
+                state = STATE_TITLE;
+                vTaskDelay(pdMS_TO_TICKS(300));
+            }
+
+            vTaskDelay(pdMS_TO_TICKS(20));
+            continue;
+        }
+
+        // --- State: Playing ---
         player_update(&p1, jump, crouch);
         if (p1.just_jumped)
         {
@@ -68,7 +105,6 @@ void app_main(void)
         {
             if (spikes[i].active && !spikes[i].scored)
             {
-                // Check if obstacle has passed the player (left of player's left edge)
                 if (spikes[i].x + spikes[i].w < p1.x)
                 {
                     spikes[i].scored = true;
@@ -91,7 +127,7 @@ void app_main(void)
         }
 
         // --- Difficulty scaling ---
-        int difficulty = score / 5; // increase every 5 points
+        int difficulty = score / 5;
         if (difficulty != last_difficulty)
         {
             spawner_set_difficulty(difficulty);
@@ -105,7 +141,7 @@ void app_main(void)
             highscore = score;
             if (!new_highscore_played)
             {
-                buzzer_play_highscore(); // <-- NEW: fires once, the frame the record is broken
+                buzzer_play_highscore();
                 new_highscore_played = true;
             }
         }
@@ -118,10 +154,6 @@ void app_main(void)
             {
                 hit = true;
                 printf("\n>>> FATAL HIT! Player hit Spike [%d] <<<\n", i);
-                printf("Player Bounds: Left:%d, Right:%d, Top:%d, Bottom:%d\n",
-                       p1.x, p1.x + p1.w, p1.y - p1.h, p1.y);
-                printf("Spike Bounds:  Left:%d, Right:%d, Top:%d, Bottom:%d\n",
-                       spikes[i].x, spikes[i].x + spikes[i].w, spikes[i].y, spikes[i].y + spikes[i].h);
                 break;
             }
         }
@@ -133,31 +165,28 @@ void app_main(void)
                 {
                     hit = true;
                     printf("\n>>> FATAL HIT! Player hit Bird [%d] <<<\n", i);
-                    printf("Player Bounds: Left:%d, Right:%d, Top:%d, Bottom:%d\n",
-                           p1.x, p1.x + p1.w, p1.y - p1.h, p1.y);
-                    printf("Bird Bounds:   Left:%d, Right:%d, Top:%d, Bottom:%d\n",
-                           birds[i].x, birds[i].x + birds[i].w, birds[i].y, birds[i].y + birds[i].h);
                     break;
                 }
             }
         }
         if (hit)
         {
-            game_over = true;
+            state = STATE_GAME_OVER;
             buzzer_play_death();
             printf("Game Over! Final Score: %d\n", score);
         }
 
         // --- Render ---
-        // --- Render ---
         display_render_frame(&u8g2,
                              p1.x, p1.y - p1.h, p1.w, p1.h,
-                             spikes, MAX_SPIKES, // <-- Check the whole array!
-                             birds, MAX_BIRDS);  // <-- Check the whole array!
+                             spikes, MAX_SPIKES,
+                             birds, MAX_BIRDS,
+                             score, new_highscore_played);
 
         vTaskDelay(pdMS_TO_TICKS(20));
     }
 }
+
 ```
 
 ## controls.h
@@ -176,6 +205,7 @@ bool controls_is_jump_pressed(void);
 bool controls_is_crouch_pressed(void);
 
 #endif
+
 ```
 
 ## controls.c
@@ -202,6 +232,7 @@ bool controls_is_crouch_pressed(void)
 {
   return (gpio_get_level(BTN_CROUCH_PIN) == 0);
 }
+
 ```
 
 ## player.h
@@ -230,6 +261,7 @@ void player_init(Player *p);
 void player_update(Player *p, bool jump_pressed, bool crouch_pressed);
 
 #endif
+
 ```
 
 ## player.c
@@ -283,6 +315,7 @@ void player_update(Player *p, bool jump_pressed, bool crouch_pressed) {
         p->is_jumping = false;
     }
 }
+
 ```
 
 ## spike.h
@@ -302,7 +335,7 @@ typedef struct
   int h;
   int speed;
   bool active;
-  bool scored; // whether this obstacle has been counted for score
+  bool scored;
 } Spike;
 
 void spike_init(Spike *s);
@@ -310,6 +343,7 @@ void spike_update(Spike *s);
 bool spike_check_collision(const Spike *s, const Player *p);
 
 #endif
+
 ```
 
 ## spike.c
@@ -350,6 +384,7 @@ bool spike_check_collision(const Spike *s, const Player *p)
     return (p_right > s_left && p_left < s_right &&
             p_bottom > s_top && p_top < s_bottom);
 }
+
 ```
 
 ## bird.h
@@ -381,6 +416,7 @@ void bird_update(Bird *b);
 bool bird_check_collision(const Bird *b, const Player *p);
 
 #endif
+
 ```
 
 ## bird.c
@@ -429,6 +465,7 @@ bool bird_check_collision(const Bird *b, const Player *p)
   return (p_right > b_left && p_left < b_right &&
           p_bottom > b_top && p_top < b_bottom);
 }
+
 ```
 
 ## spawner.h
@@ -446,7 +483,7 @@ bool bird_check_collision(const Bird *b, const Player *p)
 
 void spawner_init(void);
 void spawner_update(void);
-void spawner_set_difficulty(int level); // 0 = base, increases
+void spawner_set_difficulty(int level);
 
 int spawner_get_spike_count(void);
 Spike *spawner_get_spikes(void);
@@ -454,6 +491,7 @@ int spawner_get_bird_count(void);
 Bird *spawner_get_birds(void);
 
 #endif
+
 ```
 
 ## spawner.c
@@ -471,7 +509,7 @@ static int spawn_timer = 0;
 // Difficulty parameters
 static int difficulty_level = 0;
 static int spike_speed = 3;
-static int bird_speed = 3; // base speed (fractional adds 0.5)
+static int bird_speed = 3;
 static int spawn_min = 40;
 static int spawn_max = 100;
 
@@ -486,7 +524,6 @@ typedef enum
 
 #define MIN_OBSTACLE_DISTANCE 40
 
-// Check if a new obstacle at x is too close to any existing active obstacle
 static bool is_too_close(int x)
 {
     for (int i = 0; i < MAX_SPIKES; i++)
@@ -554,7 +591,7 @@ static void spawn_pattern(spawn_pattern_t pattern)
     {
         int base_x = 128 + 10 + (rand() % 5);
         int x1 = base_x;
-        int x2 = x1 - 8; // tight gap, both off-screen
+        int x2 = x1 - 8;
         if (is_too_close(x1) || is_too_close(x2))
             return;
         int idx1 = find_free_spike();
@@ -611,10 +648,6 @@ static void spawn_pattern(spawn_pattern_t pattern)
             birds[idx].x = x;
             birds[idx].speed = bird_speed;
 
-            // --- DYNAMIC HEIGHT VARIATION ---
-            // Player's head peaks at Y=6. Player's feet rest at Y=54.
-            // We spawn the bird's bottom anywhere from 20 (high sky) to 50 (near ground).
-            // This creates a 31-pixel range of pure unpredictability!
             int random_bottom = 20 + (rand() % 31);
             birds[idx].y = random_bottom - birds[idx].h;
         }
@@ -641,7 +674,7 @@ void spawner_set_difficulty(int level)
     difficulty_level = level;
     int speed_inc = level / 5;
     spike_speed = 3 + speed_inc;
-    bird_speed = 3 + speed_inc; // base speed, fractional adds 0.5 later
+    bird_speed = 3 + speed_inc;
 
     spawn_min = 40 - (level / 2);
     if (spawn_min < 10)
@@ -661,7 +694,6 @@ void spawner_update(void)
         spawn_timer = spawn_min + (rand() % (spawn_max - spawn_min + 1));
     }
 
-    // Update spikes
     for (int i = 0; i < MAX_SPIKES; i++)
     {
         if (spikes[i].active)
@@ -671,12 +703,11 @@ void spawner_update(void)
             if (spikes[i].x < -spikes[i].w)
             {
                 spikes[i].active = false;
-                spikes[i].scored = false; // ensure reset
+                spikes[i].scored = false;
             }
         }
     }
 
-    // Update birds
     for (int i = 0; i < MAX_BIRDS; i++)
     {
         if (birds[i].active)
@@ -723,6 +754,7 @@ Bird *spawner_get_birds(void)
 {
     return birds;
 }
+
 ```
 
 ## display.h
@@ -739,9 +771,11 @@ void display_init(u8g2_t *u8g2);
 void display_render_frame(u8g2_t *u8g2,
                           int player_x, int player_y, int player_w, int player_h,
                           const Spike *spikes, int spike_count,
-                          const Bird *birds, int bird_count);
+                          const Bird *birds, int bird_count,
+                          int score, bool is_new_highscore);
 
 #endif
+
 ```
 
 ## display.c
@@ -749,6 +783,8 @@ void display_render_frame(u8g2_t *u8g2,
 ```c
 #include "display.h"
 #include "u8g2_esp32_hal.h"
+#include "esp_timer.h"
+#include <stdio.h>
 
 #define PIN_CS    32
 #define PIN_DC    33
@@ -780,14 +816,29 @@ void display_init(u8g2_t *u8g2) {
 void display_render_frame(u8g2_t *u8g2,
     int player_x, int player_y, int player_w, int player_h,
     const Spike* spikes, int spike_count,
-    const Bird* birds, int bird_count)
+    const Bird* birds, int bird_count,
+    int score, bool is_new_highscore)
 {
     u8g2_ClearBuffer(u8g2);
+
+    u8g2_SetFont(u8g2, u8g2_font_5x7_tr);
+
+    bool show_score = true;
+    if (is_new_highscore && score > 0) {
+        show_score = ((esp_timer_get_time() / 250000) % 2) == 0;
+    }
+
+    if (show_score) {
+        char score_buf[16];
+        snprintf(score_buf, sizeof(score_buf), "%d", score);
+        int score_width = u8g2_GetStrWidth(u8g2, score_buf);
+        u8g2_DrawStr(u8g2, 128 - score_width - 2, 8, score_buf);
+    }
 
     // Ground
     u8g2_DrawHLine(u8g2, 0, 54, 128);
 
-    // Player (clipped)
+    // Player
     int p_draw_x = player_x;
     int p_draw_w = player_w;
     if (p_draw_x < 0) {
@@ -801,7 +852,7 @@ void display_render_frame(u8g2_t *u8g2,
         u8g2_DrawBox(u8g2, p_draw_x, player_y, p_draw_w, player_h);
     }
 
-    // Draw all active spikes
+    // Draw active spikes
     for (int i = 0; i < spike_count; i++) {
         const Spike* s = &spikes[i];
         if (!s->active) continue;
@@ -814,20 +865,17 @@ void display_render_frame(u8g2_t *u8g2,
         }
     }
 
-    // Draw all active birds
+    // Draw active birds
     for (int i = 0; i < bird_count; i++) {
         const Bird* b = &birds[i];
         if (!b->active) continue;
         if (b->x <= 128 && b->x + b->w >= 0) {
-            // Body
             u8g2_DrawBox(u8g2, b->x + 4, b->y + 2, 4, 2);
-            // Upper wing
             u8g2_DrawTriangle(u8g2,
                 b->x,      b->y + 2,
                 b->x + 4,  b->y,
                 b->x + 8,  b->y + 2
             );
-            // Lower wing
             u8g2_DrawTriangle(u8g2,
                 b->x,      b->y + 4,
                 b->x + 4,  b->y + 6,
@@ -838,6 +886,45 @@ void display_render_frame(u8g2_t *u8g2,
 
     u8g2_SendBuffer(u8g2);
 }
+
+```
+
+## title_screen.h
+
+```c
+#ifndef TITLE_SCREEN_H
+#define TITLE_SCREEN_H
+
+#include "u8g2.h"
+
+void title_screen_draw(u8g2_t *u8g2);
+
+#endif
+
+```
+
+## title_screen.c
+
+```c
+#include "title_screen.h"
+
+void title_screen_draw(u8g2_t *u8g2)
+{
+    u8g2_ClearBuffer(u8g2);
+
+    // Title Header
+    u8g2_SetFont(u8g2, u8g2_font_ncenB10_tr);
+    int title_w = u8g2_GetStrWidth(u8g2, "Dino-Run!");
+    u8g2_DrawStr(u8g2, (128 - title_w) / 2, 26, "Dino-Run!");
+
+    // Subtitle / Button Prompt
+    u8g2_SetFont(u8g2, u8g2_font_5x7_tr);
+    int start_w = u8g2_GetStrWidth(u8g2, "Start");
+    u8g2_DrawStr(u8g2, (128 - start_w) / 2, 48, "Start");
+
+    u8g2_SendBuffer(u8g2);
+}
+
 ```
 
 ## game_over.h
@@ -851,6 +938,7 @@ void display_render_frame(u8g2_t *u8g2,
 void game_over_draw(u8g2_t *u8g2);
 
 #endif
+
 ```
 
 ## game_over.c
@@ -863,13 +951,19 @@ void game_over_draw(u8g2_t *u8g2)
   u8g2_ClearBuffer(u8g2);
 
   u8g2_SetFont(u8g2, u8g2_font_ncenB10_tr);
-  u8g2_DrawStr(u8g2, 10, 30, "GAME OVER");
+  int title_w = u8g2_GetStrWidth(u8g2, "Game Over");
+  u8g2_DrawStr(u8g2, (128 - title_w) / 2, 22, "Game Over");
 
   u8g2_SetFont(u8g2, u8g2_font_5x7_tr);
-  u8g2_DrawStr(u8g2, 12, 50, "Press any btn to restart");
+  int opt1_w = u8g2_GetStrWidth(u8g2, "Jump  : Restart");
+  u8g2_DrawStr(u8g2, (128 - opt1_w) / 2, 40, "Jump  : Restart");
+
+  int opt2_w = u8g2_GetStrWidth(u8g2, "Crouch: Title Screen");
+  u8g2_DrawStr(u8g2, (128 - opt2_w) / 2, 52, "Crouch: Title Screen");
 
   u8g2_SendBuffer(u8g2);
 }
+
 ```
 
 ## buzzer.h
@@ -887,6 +981,7 @@ void buzzer_play_death(void);
 void buzzer_stop(void);
 
 #endif
+
 ```
 
 ## buzzer.c
@@ -902,15 +997,14 @@ void buzzer_stop(void);
 #define BUZZER_CHANNEL LEDC_CHANNEL_0
 #define BUZZER_MODE LEDC_LOW_SPEED_MODE
 #define BUZZER_DUTY_RES LEDC_TIMER_10_BIT
-#define BUZZER_DUTY_50 512 // 50% of 2^10, gives a clean square wave
+#define BUZZER_DUTY_50 512
 
 typedef struct
 {
-  uint16_t freq_hz; // 0 = rest/silence
+  uint16_t freq_hz;
   uint16_t duration_ms;
 } buzzer_note_t;
 
-// --- Melodies ---
 static const buzzer_note_t melody_jump[] = {
     {1400, 40},
 };
@@ -970,8 +1064,6 @@ static void buzzer_timer_cb(void *arg)
 
 static void play_melody(const buzzer_note_t *melody, int len)
 {
-  // Stop whatever is currently playing so the new sound takes priority.
-  // (Returns an error if nothing was running - that's fine, ignore it.)
   esp_timer_stop(buzzer_timer);
 
   current_melody = melody;
@@ -988,7 +1080,7 @@ void buzzer_init(void)
       .speed_mode = BUZZER_MODE,
       .duty_resolution = BUZZER_DUTY_RES,
       .timer_num = BUZZER_TIMER,
-      .freq_hz = 1000, // placeholder, overwritten per-note
+      .freq_hz = 1000,
       .clk_cfg = LEDC_AUTO_CLK,
   };
   ledc_timer_config(&timer_cfg);
@@ -1032,6 +1124,7 @@ void buzzer_stop(void)
   tone_off();
   current_melody = NULL;
 }
+
 ```
 
 ## CMakeLists.txt
@@ -1045,8 +1138,10 @@ idf_component_register(SRCS
     spike.c
     bird.c
     spawner.c
+    title_screen.c
     game_over.c
     buzzer.c
     INCLUDE_DIRS "."
 )
+
 ```
