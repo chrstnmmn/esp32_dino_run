@@ -146,11 +146,11 @@ void app_main(void)
         }
 
         // --- Render ---
-        // --- Render ---
         display_render_frame(&u8g2,
                              p1.x, p1.y - p1.h, p1.w, p1.h,
-                             spikes, MAX_SPIKES, // <-- Check the whole array!
-                             birds, MAX_BIRDS);  // <-- Check the whole array!
+                             spikes, MAX_SPIKES,
+                             birds, MAX_BIRDS,
+                             score, new_highscore_played);
 
         vTaskDelay(pdMS_TO_TICKS(20));
     }
