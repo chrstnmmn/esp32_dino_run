@@ -3,7 +3,8 @@
 
 #include <stdbool.h>
 
-typedef struct {
+typedef struct
+{
     int x;
     int y;
     int w;
@@ -13,6 +14,7 @@ typedef struct {
     int velocity_y;
     bool is_jumping;
     bool jump_was_pressed;
+    bool just_jumped;
 } Player;
 
 void player_init(Player *p);

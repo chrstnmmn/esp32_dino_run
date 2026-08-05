@@ -14,11 +14,13 @@ void player_init(Player *p) {
     p->velocity_y = 0;
     p->is_jumping = false;
     p->jump_was_pressed = false;
+    p->just_jumped = false;
 }
 
 void player_update(Player *p, bool jump_pressed, bool crouch_pressed) {
     bool jump_triggered = jump_pressed && !p->jump_was_pressed;
     p->jump_was_pressed = jump_pressed;
+    p->just_jumped = false;
 
     if (crouch_pressed) {
         p->h = p->h_crouch;
@@ -32,6 +34,7 @@ void player_update(Player *p, bool jump_pressed, bool crouch_pressed) {
     if (jump_triggered && !p->is_jumping && !crouch_pressed) {
         p->velocity_y = JUMP_POWER;
         p->is_jumping = true;
+        p->just_jumped = true;
     }
 
     p->velocity_y += GRAVITY;

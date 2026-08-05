@@ -7,5 +7,6 @@ idf_component_register(SRCS
     bird.c
     spawner.c
     game_over.c
+    buzzer.c
     INCLUDE_DIRS "."
 )

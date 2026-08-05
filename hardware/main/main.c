@@ -8,12 +8,14 @@
 #include "player.h"
 #include "spawner.h"
 #include "game_over.h"
+#include "buzzer.h"
 
 void app_main(void)
 {
     printf("Starting Spawner-based Game Engine...\n");
 
     controls_init();
+    buzzer_init();
 
     u8g2_t u8g2;
     display_init(&u8g2);
@@ -26,6 +28,8 @@ void app_main(void)
     bool game_over = false;
     int score = 0;
     int last_difficulty = -1;
+    int highscore = 0;
+    bool new_highscore_played = false;
 
     while (1)
     {
@@ -39,6 +43,7 @@ void app_main(void)
             {
                 game_over = false;
                 score = 0;
+                new_highscore_played = false;
                 spawner_init();
                 player_init(&p1);
                 vTaskDelay(pdMS_TO_TICKS(300));
@@ -48,6 +53,10 @@ void app_main(void)
         }
 
         player_update(&p1, jump, crouch);
+        if (p1.just_jumped)
+        {
+            buzzer_play_jump();
+        }
         spawner_update();
 
         // --- Score counting ---
@@ -87,6 +96,17 @@ void app_main(void)
             printf("Score: %d, Difficulty: %d\n", score, difficulty);
         }
 
+        // --- New highscore check ---
+        if (score > highscore)
+        {
+            highscore = score;
+            if (!new_highscore_played)
+            {
+                buzzer_play_highscore(); // <-- NEW: fires once, the frame the record is broken
+                new_highscore_played = true;
+            }
+        }
+
         // --- Collision checks ---
         bool hit = false;
         for (int i = 0; i < MAX_SPIKES; i++)
@@ -121,6 +141,7 @@ void app_main(void)
         if (hit)
         {
             game_over = true;
+            buzzer_play_death();
             printf("Game Over! Final Score: %d\n", score);
         }
 
