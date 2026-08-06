@@ -1,30 +1,56 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Dino Run Controller</title>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@800&display=swap">
-    <link rel="stylesheet" href="../css/stylesheet.css">
-</head>
-<body>
+	<head>
+		<meta charset="UTF-8" />
+		<meta
+			name="viewport"
+			content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+		/>
+		<title>Dino Run Controller</title>
+		<link
+			rel="stylesheet"
+			href="https://fonts.googleapis.com/css2?family=Inter:wght@600;800;900&display=swap"
+		/>
+		<link rel="stylesheet" href="../css/stylesheet.css" />
+	</head>
+	<body>
+		<div id="registration-modal" class="modal-overlay">
+			<div class="modal-title">
+				<div class="enter-username">Enter Username</div>
+				<div class="user-name-form">
+					<div class="name-input-parent">
+						<input
+							type="text"
+							id="username-input"
+							class="name-input"
+							placeholder="Your Name"
+							maxlength="12"
+							autocomplete="off"
+						/>
+						<button id="btn-register" class="join-button">
+							<span class="join-game">Join Game</span>
+						</button>
+					</div>
+				</div>
+			</div>
+		</div>
 
-    <div class="controller-container">
-        <div class="score-container">
-            <span class="score-label">Score:</span>
-            <span id="score-value" class="score-value">0</span>
-        </div>
+		<div id="controller-container" class="controller-container hidden">
+			<div class="score-container">
+				<span class="score-label">Score:</span>
+				<span id="score-value" class="score-value">0</span>
+			</div>
 
-        <div class="control-buttons">
-            <div id="btn-jump" class="jump-button">
-                <div class="jump">JUMP</div>
-            </div>
-            <div id="btn-crouch" class="crouch-button">
-                <div class="jump">CROUCH</div>
-            </div>
-        </div>
-    </div>
+			<div class="control-buttons">
+				<div id="btn-jump" class="jump-button">
+					<div class="jump">JUMP</div>
+				</div>
+				<div id="btn-crouch" class="crouch-button">
+					<div class="jump">CROUCH</div>
+				</div>
+			</div>
+		</div>
 
-    <script src="../javascript/index.js"></script>
-</body>
+		<script src="../javascript/index.js"></script>
+	</body>
 </html>
