@@ -2,6 +2,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "u8g2.h"
+#include "esp_mac.h"
 
 #include "controls.h"
 #include "display.h"
@@ -10,6 +11,7 @@
 #include "title_screen.h"
 #include "game_over.h"
 #include "buzzer.h"
+#include "wifi_app.h"
 
 typedef enum
 {
@@ -20,6 +22,19 @@ typedef enum
 
 void app_main(void)
 {
+    printf("Starting Spawner-based Game Engine...\n");
+
+    uint8_t mac[6];
+    esp_read_mac(mac, ESP_MAC_WIFI_STA);
+
+    printf("\n========================================\n");
+    printf("  ESP32 Wi-Fi MAC Address: %02X:%02X:%02X:%02X:%02X:%02X\n",
+           mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    printf("========================================\n\n");
+
+    // Initialize Wi-Fi Connection to Laptop Hotspot
+    wifi_init_sta();
+
     printf("Starting Spawner-based Game Engine...\n");
 
     controls_init();

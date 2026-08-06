@@ -9,5 +9,6 @@ idf_component_register(SRCS
     title_screen.c
     game_over.c
     buzzer.c
+    wifi_app.c
     INCLUDE_DIRS "."
 )
