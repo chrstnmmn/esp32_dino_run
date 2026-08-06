@@ -12,6 +12,7 @@
 #include "game_over.h"
 #include "buzzer.h"
 #include "wifi_app.h"
+#include "ws_client.h"
 
 typedef enum
 {
@@ -34,6 +35,15 @@ void app_main(void)
 
     // Initialize Wi-Fi Connection to Laptop Hotspot
     wifi_init_sta();
+
+    // Wait until Wi-Fi obtains an IP address
+    printf("Waiting for Wi-Fi IP address...\n");
+    while (!wifi_is_connected()) {
+        vTaskDelay(pdMS_TO_TICKS(100));
+    }
+
+    // Start WebSocket Client Task
+    ws_client_start();
 
     printf("Starting Spawner-based Game Engine...\n");
 

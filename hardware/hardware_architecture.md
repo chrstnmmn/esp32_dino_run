@@ -15,8 +15,10 @@
 #include "game_over.h"
 #include "buzzer.h"
 #include "wifi_app.h"
+#include "ws_client.h"
 
-typedef enum {
+typedef enum
+{
     STATE_TITLE,
     STATE_PLAYING,
     STATE_GAME_OVER
@@ -24,14 +26,27 @@ typedef enum {
 
 void app_main(void)
 {
-    // Fetch and print MAC Address
+    printf("Starting Spawner-based Game Engine...\n");
+
     uint8_t mac[6];
     esp_read_mac(mac, ESP_MAC_WIFI_STA);
-    printf("ESP32 MAC Address: %02X:%02X:%02X:%02X:%02X:%02X\n",
-           mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
 
-    // Initialize Wi-Fi Connection
+    printf("\n========================================\n");
+    printf("  ESP32 Wi-Fi MAC Address: %02X:%02X:%02X:%02X:%02X:%02X\n",
+           mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    printf("========================================\n\n");
+
+    // Initialize Wi-Fi Connection to Laptop Hotspot
     wifi_init_sta();
+
+    // Wait until Wi-Fi obtains an IP address
+    printf("Waiting for Wi-Fi IP address...\n");
+    while (!wifi_is_connected()) {
+        vTaskDelay(pdMS_TO_TICKS(100));
+    }
+
+    // Start WebSocket Client Task
+    ws_client_start();
 
     printf("Starting Spawner-based Game Engine...\n");
 
@@ -197,7 +212,6 @@ void app_main(void)
         vTaskDelay(pdMS_TO_TICKS(20));
     }
 }
-
 ```
 
 ## controls.h
@@ -215,6 +229,10 @@ void controls_init(void);
 bool controls_is_jump_pressed(void);
 bool controls_is_crouch_pressed(void);
 
+// Network control setters
+void controls_set_net_jump(bool pressed);
+void controls_set_net_crouch(bool pressed);
+
 #endif
 
 ```
@@ -225,6 +243,9 @@ bool controls_is_crouch_pressed(void);
 #include "controls.h"
 #include "driver/gpio.h"
 
+static volatile bool s_net_jump = false;
+static volatile bool s_net_crouch = false;
+
 void controls_init(void)
 {
   gpio_set_direction(BTN_JUMP_PIN, GPIO_MODE_INPUT);
@@ -234,14 +255,26 @@ void controls_init(void)
   gpio_set_pull_mode(BTN_CROUCH_PIN, GPIO_FLOATING);
 }
 
+void controls_set_net_jump(bool pressed)
+{
+  s_net_jump = pressed;
+}
+
+void controls_set_net_crouch(bool pressed)
+{
+  s_net_crouch = pressed;
+}
+
 bool controls_is_jump_pressed(void)
 {
-  return (gpio_get_level(BTN_JUMP_PIN) == 0);
+  bool gpio_pressed = (gpio_get_level(BTN_JUMP_PIN) == 0);
+  return gpio_pressed || s_net_jump;
 }
 
 bool controls_is_crouch_pressed(void)
 {
-  return (gpio_get_level(BTN_CROUCH_PIN) == 0);
+  bool gpio_pressed = (gpio_get_level(BTN_CROUCH_PIN) == 0);
+  return gpio_pressed || s_net_crouch;
 }
 
 ```
@@ -1270,6 +1303,100 @@ bool wifi_is_connected(void)
 
 ```
 
+## ws_client.h
+
+```c
+#ifndef WS_CLIENT_H
+#define WS_CLIENT_H
+
+// Point to Laptop Hotspot Express WebSocket Server
+#define WS_SERVER_URI "ws://192.168.137.1:3000"
+
+void ws_client_start(void);
+
+#endif
+```
+
+## ws_client.c
+
+```c
+#include "ws_client.h"
+#include "controls.h"
+#include "esp_log.h"
+#include "esp_websocket_client.h"
+#include "cJSON.h"
+#include <string.h>
+
+static const char *TAG = "WS_CLIENT";
+static esp_websocket_client_handle_t client = NULL;
+
+static void websocket_event_handler(void *handler_args, esp_event_base_t base, int32_t event_id, void *event_data)
+{
+  esp_websocket_event_data_t *data = (esp_websocket_event_data_t *)event_data;
+
+  switch (event_id)
+  {
+  case WEBSOCKET_EVENT_CONNECTED:
+    ESP_LOGI(TAG, "⚡ Connected to Laptop WebSocket Relay Server!");
+    break;
+
+  case WEBSOCKET_EVENT_DISCONNECTED:
+    ESP_LOGW(TAG, "⚠️ Disconnected from WebSocket Server");
+    break;
+
+  case WEBSOCKET_EVENT_DATA:
+    if (data->data_len > 0)
+    {
+      // Parse incoming JSON payload
+      cJSON *root = cJSON_ParseWithLength(data->data_ptr, data->data_len);
+      if (root)
+      {
+        cJSON *type = cJSON_GetObjectItem(root, "type");
+        if (type && type->valuestring && strcmp(type->valuestring, "INPUT") == 0)
+        {
+          cJSON *btn = cJSON_GetObjectItem(root, "button");
+          cJSON *state = cJSON_GetObjectItem(root, "state");
+
+          if (btn && state && btn->valuestring && state->valuestring)
+          {
+            bool is_down = (strcmp(state->valuestring, "DOWN") == 0);
+
+            if (strcmp(btn->valuestring, "JUMP") == 0)
+            {
+              controls_set_net_jump(is_down);
+            }
+            else if (strcmp(btn->valuestring, "CROUCH") == 0)
+            {
+              controls_set_net_crouch(is_down);
+            }
+          }
+        }
+        cJSON_Delete(root);
+      }
+    }
+    break;
+
+  case WEBSOCKET_EVENT_ERROR:
+    ESP_LOGE(TAG, "WebSocket Error encountered");
+    break;
+  }
+}
+
+void ws_client_start(void)
+{
+  esp_websocket_client_config_t ws_cfg = {
+      .uri = WS_SERVER_URI,
+      .reconnect_timeout_ms = 2000,
+      .network_timeout_ms = 5000,
+  };
+
+  ESP_LOGI(TAG, "Connecting WebSocket Client to %s...", WS_SERVER_URI);
+  client = esp_websocket_client_init(&ws_cfg);
+  esp_websocket_register_events(client, WEBSOCKET_EVENT_ANY, websocket_event_handler, (void *)client);
+  esp_websocket_client_start(client);
+}
+```
+
 ## CMakeLists.txt
 
 ```cmake
@@ -1285,7 +1412,9 @@ idf_component_register(SRCS
     game_over.c
     buzzer.c
     wifi_app.c
+    ws_client.c
     INCLUDE_DIRS "."
+    REQUIRES freertos esp_system esp_wifi esp_event esp_websocket_client cjson log
 )
 
 ```
