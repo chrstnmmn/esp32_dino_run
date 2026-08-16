@@ -1,5 +1,6 @@
 idf_component_register(SRCS
     "main.c"
+    "main_game.c"
     "controls.c"
     "display.c"
     "player.c"
